@@ -192,6 +192,13 @@ function routes(runtime: HttpHost): Routes {
     'GET tickets/:id': ({ params }) => ticketPage(runtime, params.id),
     'POST tickets/:id/retry': ({ params }) => { const id = ticket(params.id); runtime.engine.retryTicket(id); return { retried: true } },
     'POST tickets/:id/stop': ({ params }) => { const id = ticket(params.id); runtime.engine.stopTicket(id); return { stopped: true } },
+    'POST tickets/:id/note': async ({ params, body }) => {
+      const id = ticket(params.id)
+      const { text } = z.object({ text: z.string().min(1).max(4000) }).parse(await body())
+      runtime.engine.note(id, text)
+      return { noted: true }
+    },
+    'POST tickets/:id/request-status': ({ params }) => ({ asked: runtime.engine.requestStatus(ticket(params.id)) }),
     'POST executor/pause': async ({ body }) => runtime.settings.pause(z.object({ paused: z.boolean() }).parse(await body()).paused, 'panel'),
     'PUT settings/:block': async ({ params, body }) => {
       const block = SettingsBlockSchema.parse(params.block)
