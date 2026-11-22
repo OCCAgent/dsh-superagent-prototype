@@ -82,7 +82,7 @@ Both presets run with `danger-full-access` as the operator's OS user and read me
    chmod 600 ~/.dsh/state/superagent/wecom/bot.json
    ```
 
-3. Enable the `dsh-superagent-wecom` entry in the profile, then set the chats it receives and add senders to the Policy. [009 WeCom intelligent robot](009-wecom.md) covers the protocol, the settings and the health entries.
+3. Enable the `dsh-superagent-wecom` entry in the profile, then set the chats it receives and add senders to the Policy. docs/009-wecom.md covers the protocol, the settings and the health entries.
 
 A robot accepts one live connection: another process subscribing with the same credentials takes the connection over, and this Source stops instead of reconnecting.
 
@@ -123,6 +123,8 @@ scripts/dsh-superagent status
 ```
 
 `start` runs `dsh --profile superagent` in tmux session `dsh-superagent`, or `dsh-<profile>` for another profile. It waits up to one minute for the runtime to become ready or report a setup requirement. On a first run it prints the missing setup information. It refuses duplicate instances, including ones started outside this script.
+
+Before launching a new process, `start` and `restart` run `scripts/dsh-feishu-preflight --profile <profile>`. The check is read-only: it resolves each live profile's Feishu app id through its CLI, then compares running DSH processes, local event buses and the platform's remote connection count. It blocks only when another running live profile uses the same Feishu app. A remote bus is a warning, because the history polling loop remains usable while realtime is unavailable. Run `scripts/dsh-feishu-preflight` without `--profile` for the full profile table, or with `--json` for automation. `--skip-feishu-preflight` overrides the check on `start` and `restart`.
 
 `stop` and `restart` request graceful shutdown and wait up to five minutes for Executors. They never force-kill the process or touch other tmux sessions.
 

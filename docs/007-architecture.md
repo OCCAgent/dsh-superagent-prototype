@@ -355,6 +355,7 @@ Some generic modules still refer directly to GitHub or Feishu:
 | `src/executor/background.ts` | A worker's background work in DeepSeek Harness, the shell jobs its Session owns (`ctx.jobs`) and its subagents (`ctx.subagents`): `runningJobs`, `untilQuiet`, `killJobs`, `collectJobs`, `stopSubagents`, `stopBackground`, `until`, and `cancelled`, the workers whose turn a stop of their subagents cancelled |
 | `src/infra/commands.ts` | `Commands`, the CLI transport: `run`; `api` and `pages`, limited to the configured repository and validated; `lark` as the bot; `git`. `CliError` carries the code a command's output reports, such as a GitHub HTTP status, and a command that prints nothing fails with how it ended, never with its arguments; `validItems` skips and counts the malformed items of a list |
 | `src/infra/environment.ts` | The agent's process environment: command shims, the git configuration and credential helper, `runAsWorker`, and the checks of the environment and of a Ticket's directory |
+| `src/infra/egress.ts` | The destinations a Ticket's Mandate covers: `destinationsOf` reads them from the Ticket's Channels, `writeDestinations` puts them in its directory, and `EGRESS_GUARD_SOURCE` is the plain-JavaScript `lark-cli` guard that refuses other sends and replies and appends each attempt to `egress.jsonl` |
 | `src/infra/paths.ts` | The package's root, where packaged files are |
 | `src/infra/text.ts` | Word counts and the chat message limit, `fill` and `sameName` |
 | `src/infra/health.ts` | The `HealthBoard`, every part's health entry, each claimed by its one writer |
@@ -368,6 +369,9 @@ Some generic modules still refer directly to GitHub or Feishu:
 | `src/sources/github-channel.ts` | The GitHub Channel: comments and review thread replies, `sent` or `gone` |
 | `src/sources/github-read.ts` | CI snapshots, repository reads, the `github/` resources, and `githubThreadContext`: an Issue's or pull request's conversation by page |
 | `src/sources/feishu.ts` | The Feishu kind and plugin entry, exported as `./feishu-watch` |
+| `src/sources/watchdog.ts` | The Watchdog kind and plugin entry, exported as `./watchdog-watch`: deterministic stall/failure rules over open Tickets on a patrol timer, incidents in Source-scoped KV, shadow-first phases (CS329A Lab11) |
+| `src/sources/wechat.ts` | The WeChat ClawBot (iLink) kind and plugin entry, exported as `./wechat-watch`: text messages in direct chats become Triggers, replies go back through the bot |
+| `src/sources/wecom.ts` | The WeCom intelligent-robot kind and plugin entry, exported as `./wecom-watch`: a WebSocket long connection carries chat messages into Triggers and replies back on it |
 | `src/sources/feishu-trigger.ts` | Feishu messages as Triggers, by one rule for live events, history pages and topic pages |
 | `src/sources/feishu-loops.ts` | The Feishu loops: the event consumer, history recovery, chat names and polling of subscribed topics |
 | `src/sources/feishu-channel.ts` | The Feishu Channel: topic replies, `sent` or `gone` |
@@ -397,7 +401,7 @@ Some generic modules still refer directly to GitHub or Feishu:
 | `src/client/locales.ts` | All copy in both languages, and the glossary of [001 Domain model](001-domain.md) |
 | `src/client/client.css`, `css.d.ts` | The panel's stylesheet, loaded as text |
 
-`src/sources/github.ts` and `src/sources/feishu.ts` are also the entries of the two Source plugins, built by `tsdown.config.ts` and exported in `package.json` as `./github-watch` and `./feishu-watch`. The bundle's `cordis.patch.yml` inserts the three plugins, with Feishu disabled.
+`src/sources/github.ts` and `src/sources/feishu.ts` are also the entries of the two Source plugins, built by `tsdown.config.ts` and exported in `package.json` as `./github-watch` and `./feishu-watch`, alongside `./wechat-watch`, `./wecom-watch` and `./watchdog-watch`. The bundle's `cordis.patch.yml` inserts the Source plugins and the two presets; the profile patch enables each Source instance.
 
 ## Tests
 
@@ -408,6 +412,10 @@ Some generic modules still refer directly to GitHub or Feishu:
 | `tests/policy.spec.ts` | Source scope, the gate, the admission table, Mandate revalidation, the Policy version, settings migrations and assessment outcomes |
 | `tests/registry.spec.ts` | `SourceRegistry`: instances, validation, Policy parts, Channels and Thread context |
 | `tests/sources.spec.ts` | The Feishu and GitHub Sources on a `SourceContext`: translation, polls and read positions, the pull request rules, health |
+| `tests/sources-watchdog.spec.ts` | The Watchdog rules on a `Ticket`: turn-idle, duration outlier, failure streaks, prepare failures, ended tickets |
+| `tests/wechat.spec.ts` | The WeChat ClawBot Source: direct-chat message translation, the poll loop and replies |
+| `tests/wecom.spec.ts` | The WeCom Source: the WebSocket long connection, chat messages into Triggers and replies |
+| `tests/egress.spec.ts` | The destination allow-list: `destinationsOf`, the `lark-cli` guard refusals and the per-Ticket ledger |
 | `tests/commands.spec.ts` | CLI calls as the deployment's accounts, the Channels' answers, and repository-scoped GitHub calls |
 | `tests/feishu-read.spec.ts`, `tests/github-read.spec.ts` | Feishu and GitHub reads |
 | `tests/admission-context.spec.ts`, `tests/feishu-image.spec.ts` | The Thread window of assessments, and Feishu image reads |

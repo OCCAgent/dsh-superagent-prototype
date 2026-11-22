@@ -19,7 +19,8 @@
     "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json",
     "./wechat-watch": "./lib/wechat-watch.js",
-    "./wecom-watch": "./lib/wecom-watch.js"
+    "./wecom-watch": "./lib/wecom-watch.js",
+    "./watchdog-watch": "./lib/watchdog-watch.js"
   },
   "files": [
     "lib",
