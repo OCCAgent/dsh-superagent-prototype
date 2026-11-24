@@ -55,4 +55,6 @@ export const KV = {
   feishu: { chats: record<Record<string, boolean>>('feishu-chats'), history: family<string, [chat: string]>('feishu-history:'),
     topics: family<Record<string, string>, [chat: string]>('feishu-history-threads:'),
     seen: family<string[], [thread: string]>('thread-seen:'), initialized: family<boolean, [thread: string]>('thread-initialized:') },
+  /** Obsidian Source: per watched folder the note versions (mtimeMs + size) already taken in. */
+  obsidian: { snapshot: family<Record<string, { mtimeMs: number; size: number }>, [folder: string]>('obsidian-snapshot:') },
 }
