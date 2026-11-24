@@ -370,6 +370,7 @@ Some generic modules still refer directly to GitHub or Feishu:
 | `src/sources/github-read.ts` | CI snapshots, repository reads, the `github/` resources, and `githubThreadContext`: an Issue's or pull request's conversation by page |
 | `src/sources/feishu.ts` | The Feishu kind and plugin entry, exported as `./feishu-watch` |
 | `src/sources/watchdog.ts` | The Watchdog kind and plugin entry, exported as `./watchdog-watch`: deterministic stall/failure rules over open Tickets on a patrol timer, incidents in Source-scoped KV, shadow-first phases (CS329A Lab11) |
+| `src/sources/obsidian.ts` | The Obsidian kind and plugin entry, exported as `./obsidian-watch`: watched vault folders polled for new or changed notes, replies written back as `<note>.reply.md` with per-message markers |
 | `src/sources/wechat.ts` | The WeChat ClawBot (iLink) kind and plugin entry, exported as `./wechat-watch`: text messages in direct chats become Triggers, replies go back through the bot |
 | `src/sources/wecom.ts` | The WeCom intelligent-robot kind and plugin entry, exported as `./wecom-watch`: a WebSocket long connection carries chat messages into Triggers and replies back on it |
 | `src/sources/feishu-trigger.ts` | Feishu messages as Triggers, by one rule for live events, history pages and topic pages |
@@ -401,7 +402,7 @@ Some generic modules still refer directly to GitHub or Feishu:
 | `src/client/locales.ts` | All copy in both languages, and the glossary of [001 Domain model](001-domain.md) |
 | `src/client/client.css`, `css.d.ts` | The panel's stylesheet, loaded as text |
 
-`src/sources/github.ts` and `src/sources/feishu.ts` are also the entries of the two Source plugins, built by `tsdown.config.ts` and exported in `package.json` as `./github-watch` and `./feishu-watch`, alongside `./wechat-watch`, `./wecom-watch` and `./watchdog-watch`. The bundle's `cordis.patch.yml` inserts the Source plugins and the two presets; the profile patch enables each Source instance.
+`src/sources/github.ts` and `src/sources/feishu.ts` are also the entries of the two Source plugins, built by `tsdown.config.ts` and exported in `package.json` as `./github-watch` and `./feishu-watch`, alongside `./wechat-watch`, `./wecom-watch`, `./watchdog-watch` and `./obsidian-watch`. The bundle's `cordis.patch.yml` inserts the Source plugins and the two presets; the profile patch enables each Source instance.
 
 ## Tests
 
@@ -413,6 +414,7 @@ Some generic modules still refer directly to GitHub or Feishu:
 | `tests/registry.spec.ts` | `SourceRegistry`: instances, validation, Policy parts, Channels and Thread context |
 | `tests/sources.spec.ts` | The Feishu and GitHub Sources on a `SourceContext`: translation, polls and read positions, the pull request rules, health |
 | `tests/sources-watchdog.spec.ts` | The Watchdog rules on a `Ticket`: turn-idle, duration outlier, failure streaks, prepare failures, ended tickets |
+| `tests/obsidian.spec.ts` | The Obsidian Source on a `SourceContext`: note translation, folder polls and snapshots, replies, thread context, plugin registration |
 | `tests/wechat.spec.ts` | The WeChat ClawBot Source: direct-chat message translation, the poll loop and replies |
 | `tests/wecom.spec.ts` | The WeCom Source: the WebSocket long connection, chat messages into Triggers and replies |
 | `tests/egress.spec.ts` | The destination allow-list: `destinationsOf`, the `lark-cli` guard refusals and the per-Ticket ledger |
