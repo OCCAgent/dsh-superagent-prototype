@@ -4,6 +4,10 @@
 `status`, `start`, and `restart` exit 0 while the service runs normally; 1 when it is stopped, duplicated, unreachable, or
 reporting a runtime error, which `restart` may fix; 2 when it runs while a component such as a Source reports an error;
 and 3 when it runs and waits for setup. A restart fixes neither 2 nor 3: they need a person.
+
+`start` and `restart` run a read-only Feishu isolation preflight before launching a new process. The preflight blocks
+only when another running live profile uses the same Feishu app; a remote event bus is reported as a warning because
+history polling remains usable. `--skip-feishu-preflight` bypasses it for an intentional override.
 """
 
 import argparse
@@ -24,6 +28,7 @@ import urllib.request
 ROOT = Path(__file__).resolve().parent.parent
 ARTIFACTS = ROOT / '.artifacts'
 CONTROL = ARTIFACTS / 'control'
+PREFLIGHT = ROOT / 'scripts' / 'dsh-feishu-preflight'
 KEEP_LOGS = 20
 
 
@@ -156,6 +161,23 @@ def prune_logs(profile):
         path.unlink(missing_ok=True)
 
 
+def feishu_preflight(profile):
+    """Run the read-only Feishu isolation check; block only when a local live profile shares the app."""
+    if not PREFLIGHT.is_file():
+        return
+    result = subprocess.run([sys.executable, str(PREFLIGHT), '--profile', profile, '--quiet'],
+                            capture_output=True, text=True)
+    if result.returncode == 0:
+        return
+    output = (result.stdout + result.stderr).strip()
+    if result.returncode == 1:
+        raise RuntimeError('Feishu preflight blocked startup:\n' + output)
+    if result.returncode == 3:
+        print('Feishu preflight warning:\n' + output, file=sys.stderr)
+        return
+    raise RuntimeError('Feishu preflight failed:\n' + output)
+
+
 def start(args):
     session = 'dsh-' + args.profile
     pids = processes(args.profile)
@@ -169,6 +191,8 @@ def start(args):
                                 capture_output=True).returncode == 0
         if state(args.url) is not None:
             raise RuntimeError('An existing orchestrator answers at this URL; refusing duplicate startup.')
+        if not args.skip_feishu_preflight:
+            feishu_preflight(args.profile)
         stamp = time.strftime('%Y%m%d-%H%M%S')
         log = ARTIFACTS / f'dsh-superagent-{args.profile}-{stamp}-{os.getpid()}.log'
         log.touch()
@@ -216,6 +240,8 @@ def main():
     parser.add_argument('--timeout', type=float, default=60, help='Startup timeout in seconds.')
     parser.add_argument('--stop-timeout', type=float, default=300,
                         help='Graceful shutdown timeout in seconds; running Executor Sessions finish their step first.')
+    parser.add_argument('--skip-feishu-preflight', action='store_true',
+                        help='Skip the read-only Feishu app-isolation check before start/restart.')
     parser.add_argument('--respect-stop', action='store_true',
                         help='For monitoring: never start/restart after an intentional stop.')
     args = parser.parse_args()

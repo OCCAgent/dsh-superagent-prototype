@@ -1,0 +1,523 @@
+#!/usr/bin/env python3
+"""Read-only preflight for Feishu event-bus isolation across local DSH profiles.
+
+The Feishu event stream is application-scoped. Two live harnesses that use the same
+Feishu app cannot both run `event consume`; the second one fails with
+`online_instance_cnt=1`. This command reads every profile's latest Feishu Source
+settings, resolves the CLI's app id, and compares it with running DSH processes and
+the platform's remote connection count.
+
+Exit codes:
+  0  clear
+  1  blocking conflict (two running live profiles use the same Feishu app)
+  3  warning only (remote bus occupied, unknown app, shared config, multiple processes)
+  2  usage or read failure
+
+The command never starts, stops, or signals a process.
+"""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import sqlite3
+import subprocess
+import sys
+
+SETTINGS_PREFIX = 'settings-version:'
+REMOTE_ENDPOINT = '/open-apis/event/v1/connection'
+PROFILE_RE = re.compile(r'^[A-Za-z0-9_][A-Za-z0-9_.-]*$')
+
+
+def short_app(app_id):
+    """Shorten an app id for the human-readable table; JSON keeps the full value."""
+    if not app_id:
+        return '-'
+    if len(app_id) <= 12:
+        return app_id
+    return app_id[:6] + '...' + app_id[-4:]
+
+
+def read_json(text):
+    """Parse JSON, tolerating a small amount of leading/trailing CLI noise."""
+    text = (text or '').strip()
+    if not text:
+        return None
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        start, end = text.find('{'), text.rfind('}')
+        if start >= 0 and end > start:
+            try:
+                return json.loads(text[start:end + 1])
+            except json.JSONDecodeError:
+                return None
+    return None
+
+
+def latest_settings(db_path):
+    """Return the latest decoded settings document for a profile database."""
+    try:
+        connection = sqlite3.connect(f'file:{db_path}?mode=ro', uri=True)
+    except sqlite3.Error:
+        return None
+    try:
+        rows = connection.execute(
+            "select key, value from kv where key like 'settings-version:%'"
+        ).fetchall()
+    except sqlite3.Error:
+        return None
+    finally:
+        connection.close()
+
+    best = None
+    for key, value in rows:
+        match = re.fullmatch(re.escape(SETTINGS_PREFIX) + r'(\d+)', str(key))
+        if match and (best is None or int(match.group(1)) > best[0]):
+            best = (int(match.group(1)), value)
+    if best is None:
+        return None
+    try:
+        return json.loads(best[1])
+    except (json.JSONDecodeError, TypeError):
+        return None
+
+
+def no_events_cli(path):
+    """Return whether a CLI wrapper is explicitly a test-only no-events wrapper."""
+    name = Path(path).name.lower() if path else ''
+    return 'no-event' in name or 'no_events' in name
+
+
+def discover_profiles(state_root):
+    """Read every profile under the DSH state root without touching the network."""
+    profiles = []
+    for directory in sorted(state_root.iterdir()):
+        if not directory.is_dir() or not (directory / 'orchestrator.sqlite').exists():
+            continue
+        document = latest_settings(directory / 'orchestrator.sqlite')
+        feishu = None
+        if isinstance(document, dict):
+            settings = document.get('settings') or {}
+            sources = settings.get('sources') or {}
+            if isinstance(sources, dict):
+                feishu = sources.get('feishu')
+        enabled = bool(feishu and feishu.get('enabled'))
+        config = (feishu or {}).get('config') or {}
+        cli = config.get('cli') if isinstance(config, dict) else None
+        if enabled and cli:
+            mode = 'off' if no_events_cli(cli) else 'live'
+        elif enabled:
+            mode = 'missing'
+        else:
+            mode = 'off'
+        profiles.append({
+            'name': directory.name,
+            'state_dir': str(directory),
+            'enabled': enabled,
+            'mode': mode,
+            'cli': cli,
+            'app_id': None,
+            'auth_error': None,
+            'local_bus': None,
+            'remote_count': None,
+            'remote_error': None,
+            'remote_skipped': False,
+            'running': False,
+            'pids': [],
+            'port': None,
+            'issues': [],
+            'blocking': False,
+            'warnings': [],
+        })
+    return profiles
+
+
+def run_capture(argv, timeout):
+    """Run a read-only CLI command; return (CompletedProcess, None) or (None, error)."""
+    try:
+        return subprocess.run(argv, capture_output=True, text=True, timeout=timeout), None
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return None, str(error)
+
+
+def app_identity(profile):
+    """Resolve the CLI's app id through its own auth status."""
+    result, error = run_capture([profile['cli'], 'auth', 'status'], 8)
+    if result is None:
+        profile['auth_error'] = error
+        return
+    document = read_json(result.stdout or result.stderr)
+    if not isinstance(document, dict):
+        profile['auth_error'] = (result.stderr or result.stdout or 'auth status returned no JSON').strip()[:300]
+        return
+    app_id = document.get('appId') or document.get('app_id')
+    data = document.get('data') or {}
+    if not app_id and isinstance(data, dict):
+        app_id = data.get('appId') or data.get('app_id')
+    if app_id:
+        profile['app_id'] = str(app_id)
+    else:
+        profile['auth_error'] = (result.stderr or result.stdout or 'auth status did not include appId').strip()[:300]
+
+
+def local_bus(profile):
+    """Read the local bus state for this CLI's config directory."""
+    result, error = run_capture([profile['cli'], 'event', 'status'], 5)
+    if result is None:
+        profile['local_bus'] = 'unknown'
+        profile['issues'].append('could not read local event bus: ' + error)
+        return
+    text = (result.stdout or '') + (result.stderr or '')
+    match = re.search(r'Bus:\s*(not running|running)', text, re.IGNORECASE)
+    if match:
+        profile['local_bus'] = 'stopped' if match.group(1).lower() == 'not running' else 'running'
+    else:
+        profile['local_bus'] = 'unknown'
+        profile['issues'].append('could not parse local event bus state: ' + text.strip()[:300])
+
+
+def remote_connection(profile):
+    """Read the platform-side connection count; this catches buses in other config dirs/hosts."""
+    result, error = run_capture(
+        [profile['cli'], 'api', 'GET', REMOTE_ENDPOINT, '--as', 'bot', '--format', 'json'],
+        12,
+    )
+    if result is None:
+        profile['remote_error'] = error
+        return
+    document = read_json(result.stdout or result.stderr)
+    if not isinstance(document, dict):
+        profile['remote_error'] = (result.stderr or result.stdout or 'remote check returned no JSON').strip()[:300]
+        return
+    data = document.get('data') or {}
+    value = data.get('online_instance_cnt') if isinstance(data, dict) else None
+    if value is None:
+        value = document.get('online_instance_cnt')
+    if isinstance(value, bool):
+        value = None
+    if isinstance(value, (int, float)):
+        profile['remote_count'] = int(value)
+    elif isinstance(value, str) and value.isdigit():
+        profile['remote_count'] = int(value)
+    else:
+        profile['remote_error'] = (document.get('error') or document.get('msg') or 'online_instance_cnt missing')
+        profile['remote_error'] = str(profile['remote_error'])[:300]
+
+
+def serves(args, profile):
+    """Return whether process arguments belong to the DSH service for `profile`."""
+    words, matched, value = [], False, False
+    for word in args[1:]:
+        if value:
+            matched = matched or word == profile
+            value = False
+        elif word == '--profile':
+            value = True
+        elif word == '--profile=' + profile:
+            matched = True
+        elif not word.startswith('-'):
+            words.append(word)
+    return matched and 'plugin' not in words
+
+
+def process_rows():
+    """Return (pid, ucomm, argv) rows for processes visible to this user."""
+    try:
+        result = subprocess.run(
+            ['ps', '-ww', '-ax', '-o', 'pid=,ucomm=,args='],
+            capture_output=True,
+            text=True,
+            timeout=8,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    rows = []
+    for line in result.stdout.splitlines():
+        parts = line.split(None, 2)
+        if len(parts) == 3 and parts[0].isdigit():
+            rows.append((int(parts[0]), parts[1], parts[2].split()))
+    return rows
+
+
+def port_for(pid):
+    """Return the first local listening TCP port for a PID, or None."""
+    if not pid or not shutil.which('lsof'):
+        return None
+    try:
+        result = subprocess.run(
+            ['lsof', '-nP', '-a', '-p', str(pid), '-iTCP', '-sTCP:LISTEN'],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    for line in result.stdout.splitlines():
+        match = re.search(r':(\d+)\s+\(LISTEN\)', line)
+        if match:
+            return int(match.group(1))
+    return None
+
+
+def attach_running(profiles):
+    """Mark profiles with running DSH processes and a listening port."""
+    rows = process_rows()
+    for profile in profiles:
+        pids = [pid for pid, name, argv in rows if name in ('node', 'dsh') and serves(argv, profile['name'])]
+        profile['pids'] = pids
+        profile['running'] = bool(pids)
+        if pids:
+            profile['port'] = port_for(pids[0])
+        if len(pids) > 1:
+            profile['issues'].append(f'multiple DSH processes found for this profile ({len(pids)}); investigate before starting another')
+
+
+def add_issue(profile, message, blocking=False):
+    profile['issues'].append(message)
+    if blocking:
+        profile['blocking'] = True
+    else:
+        profile['warnings'].append(message)
+
+
+def evaluate(profiles, target_name=None, block_remote=False, strict=False):
+    """Assign warnings/blockers for every profile, then return the requested exit code."""
+    live_running = [profile for profile in profiles if profile['mode'] == 'live' and profile['running']]
+    live_configured = [profile for profile in profiles if profile['mode'] == 'live']
+
+    by_app = {}
+    for profile in live_running:
+        if profile['app_id']:
+            by_app.setdefault(profile['app_id'], []).append(profile)
+
+    configured_by_app = {}
+    for profile in live_configured:
+        if profile['app_id']:
+            configured_by_app.setdefault(profile['app_id'], []).append(profile)
+
+    for app_id, group in by_app.items():
+        if len(group) > 1:
+            names = ', '.join(profile['name'] for profile in group)
+            for profile in group:
+                add_issue(profile, f'shares Feishu app {short_app(app_id)} with running profile(s): {names}', blocking=True)
+
+    for app_id, group in configured_by_app.items():
+        if len(group) > 1:
+            names = ', '.join(profile['name'] for profile in group)
+            for profile in group:
+                if profile['name'] != target_name:
+                    add_issue(profile, f'other profiles configure the same Feishu app {short_app(app_id)} ({names}); '
+                                       'only one may run live at a time')
+
+    target = None
+    if target_name:
+        target = next((profile for profile in profiles if profile['name'] == target_name), None)
+        if target is None:
+            return 2, None
+
+    for profile in live_configured:
+        if not profile['running']:
+            continue
+        if profile['remote_count'] is None and not profile['remote_skipped']:
+            add_issue(
+                profile,
+                'could not read remote connection count; realtime state is unverified'
+                + (f' ({profile["remote_error"]})' if profile['remote_error'] else ''),
+            )
+        elif profile['remote_count'] is not None and profile['remote_count'] > 0 and profile['local_bus'] != 'running':
+            add_issue(
+                profile,
+                f'remote event bus detected (online_instance_cnt={profile["remote_count"]}); '
+                'realtime is blocked, polling fallback still works',
+                blocking=block_remote,
+            )
+        elif profile['remote_count'] is not None and profile['remote_count'] > 0 and profile['local_bus'] == 'running':
+            # The count includes this profile's own bus. Not a conflict by itself.
+            pass
+
+        if profile['app_id'] is None:
+            add_issue(
+                profile,
+                'could not resolve the Feishu app id; duplicate-app detection is incomplete'
+                + (f' ({profile["auth_error"]})' if profile['auth_error'] else ''),
+            )
+
+    if target and target['mode'] == 'live' and target['app_id']:
+        others = [profile for profile in live_running
+                  if profile['name'] != target['name'] and profile['app_id'] == target['app_id']]
+        if others:
+            names = ', '.join(profile['name'] for profile in others)
+            add_issue(target, f'cannot start: another running live profile uses the same Feishu app ({names})', blocking=True)
+
+        configured = [profile for profile in live_configured
+                      if profile['name'] != target['name'] and profile['app_id'] == target['app_id']]
+        if configured and not others:
+            names = ', '.join(profile['name'] for profile in configured)
+            add_issue(target, f'warning: other profiles configure the same Feishu app ({names}); only one may run live at a time')
+
+    if target and target['mode'] == 'live' and not target['running']:
+        if target['app_id'] is None:
+            add_issue(target, 'could not resolve the Feishu app id; startup cannot verify app isolation')
+        if target['local_bus'] == 'running':
+            add_issue(target, 'a local event bus is already running for this CLI config; stop it or use another profile', blocking=True)
+        if not target['remote_skipped']:
+            if target['remote_count'] is None:
+                add_issue(target, 'could not read remote connection count; startup state is unverified'
+                           + (f' ({target["remote_error"]})' if target['remote_error'] else ''))
+            elif target['remote_count'] > 0:
+                add_issue(target, f'remote event bus detected (online_instance_cnt={target["remote_count"]}); '
+                           'realtime will be blocked, polling fallback will run', blocking=block_remote)
+
+    if strict:
+        for profile in profiles:
+            if profile['warnings']:
+                profile['blocking'] = True
+
+    if target:
+        if target['blocking']:
+            return 1, target
+        if target['issues']:
+            return 3, target
+        return 0, target
+
+    if any(profile['blocking'] for profile in profiles):
+        return 1, None
+    if any(profile['issues'] for profile in profiles):
+        return 3, None
+    return 0, None
+
+
+def verdict(profile):
+    if profile['blocking']:
+        return 'BLOCK'
+    if profile['issues']:
+        return 'WARN'
+    return 'OK'
+
+
+def print_table(profiles, target_name=None):
+    """Print a compact table plus one indented line per issue."""
+    headers = ('PROFILE', 'MODE', 'APP', 'RUN', 'PORT', 'BUS', 'REMOTE', 'VERDICT')
+    rows = []
+    for profile in profiles:
+        if profile['mode'] == 'off':
+            app, bus, remote = '-', '-', '-'
+        else:
+            app = short_app(profile['app_id'])
+            bus = profile['local_bus'] or '?'
+            if profile['remote_skipped']:
+                remote = 'skip'
+            elif profile['remote_count'] is None:
+                remote = '?' if profile['running'] else '-'
+            else:
+                remote = str(profile['remote_count'])
+        run = 'yes' if profile['running'] else 'no'
+        if len(profile['pids']) > 1:
+            run = f'{len(profile["pids"])}+'
+        rows.append((
+            profile['name'], profile['mode'], app, run,
+            str(profile['port']) if profile['port'] else '-',
+            bus, remote, verdict(profile),
+        ))
+    widths = [max(len(headers[index]), *(len(row[index]) for row in rows)) for index in range(len(headers))]
+    print('  '.join(headers[index].ljust(widths[index]) for index in range(len(headers))))
+    print('  '.join('-' * widths[index] for index in range(len(headers))))
+    for row in rows:
+        print('  '.join(row[index].ljust(widths[index]) for index in range(len(headers))))
+    if target_name:
+        print(f'\nTarget: {target_name}')
+    issues = [(profile['name'], issue) for profile in profiles for issue in profile['issues']]
+    if issues:
+        print('\nIssues:')
+        for name, issue in issues:
+            print(f'  {name}: {issue}')
+    blockers = sum(1 for profile in profiles if profile['blocking'])
+    warnings = sum(1 for profile in profiles if profile['issues'] and not profile['blocking'])
+    if blockers:
+        print(f'\nFeishu preflight: {blockers} blocking conflict(s), {warnings} warning(s).')
+    elif warnings:
+        print(f'\nFeishu preflight: {warnings} warning(s); startup may continue.')
+    else:
+        print('\nFeishu preflight: clear.')
+
+
+def payload(profiles, target_name, code):
+    return {
+        'ok': code == 0,
+        'exit_code': code,
+        'target': target_name,
+        'blockers': [profile['name'] for profile in profiles if profile['blocking']],
+        'warnings': [profile['name'] for profile in profiles if profile['issues'] and not profile['blocking']],
+        'profiles': profiles,
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog='Exit codes: 0 clear; 1 blocking conflict; 3 warning only; 2 usage/read failure.',
+    )
+    parser.add_argument('--profile', help='Check this profile as the startup target; default checks all profiles.')
+    parser.add_argument('--state-root', default=os.environ.get('DSH_STATE_ROOT') or str(Path.home() / '.dsh' / 'state'),
+                        help='DSH state root containing <profile>/orchestrator.sqlite.')
+    parser.add_argument('--json', action='store_true', help='Emit machine-readable JSON instead of a table.')
+    parser.add_argument('--quiet', action='store_true', help='Only print issues; suppress the table when clear.')
+    parser.add_argument('--no-remote', action='store_true', help='Skip the platform remote connection check.')
+    parser.add_argument('--block-remote', action='store_true',
+                        help='Treat a remote event bus as blocking (default: warn and allow polling fallback).')
+    parser.add_argument('--strict', action='store_true', help='Treat every warning as blocking.')
+    args = parser.parse_args()
+
+    if args.profile and not PROFILE_RE.fullmatch(args.profile):
+        parser.error('--profile must be a DSH profile name')
+    state_root = Path(args.state_root).expanduser()
+    if not state_root.is_dir():
+        print(f'state root not found: {state_root}', file=sys.stderr)
+        return 2
+
+    profiles = discover_profiles(state_root)
+    if args.profile and not any(profile['name'] == args.profile for profile in profiles):
+        print(f'profile not found: {args.profile}', file=sys.stderr)
+        return 2
+    if not profiles:
+        print(f'no DSH profiles found under: {state_root}', file=sys.stderr)
+        return 2
+
+    attach_running(profiles)
+    for profile in profiles:
+        if profile['mode'] != 'live':
+            continue
+        app_identity(profile)
+        local_bus(profile)
+        if not args.no_remote:
+            remote_connection(profile)
+        else:
+            profile['remote_skipped'] = True
+
+    code, target = evaluate(profiles, args.profile, args.block_remote, args.strict)
+    if code == 2 or target is None and args.profile:
+        return 2
+
+    if args.json:
+        print(json.dumps(payload(profiles, args.profile, code), ensure_ascii=False, indent=2))
+    elif args.quiet:
+        selected = [target] if target else profiles
+        issues = [(profile['name'], issue) for profile in selected for issue in profile['issues']]
+        if issues:
+            for name, issue in issues:
+                print(f'{name}: {issue}')
+    else:
+        print_table(profiles, args.profile)
+    return code
+
+
+if __name__ == '__main__':
+    try:
+        sys.exit(main())
+    except (OSError, sqlite3.Error, ValueError) as error:
+        print(str(error), file=sys.stderr)
+        sys.exit(2)
