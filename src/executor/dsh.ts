@@ -8,6 +8,7 @@ import { key, latestAssignment, latestReport, liveTicket, runningAssignment, thr
 import type { AssessmentOutcome, Assignment, EngineForExecutor, Execution, Executor, Mandate, PolicyEffect, Ticket, TicketInput, Trigger }
   from '../core/index.ts'
 import type { Machine } from '../deployment.ts'
+import { destinationsOf, writeDestinations } from '../infra/egress.ts'
 import { runAsWorker, verifyDirectory } from '../infra/environment.ts'
 import type { Settings } from '../policy.ts'
 import type { Store } from '../app/store.ts'
@@ -436,6 +437,8 @@ export class DshExecutor implements Executor {
       await this.prepareDirectory(ticket)
       if (!current()) return
     }
+    // Every launch rewrites the destination policy: the guard reads it from the worker's directory on each call.
+    await writeDestinations(workspace, destinationsOf(ticket.id, ticket.channels))
     if (!current()) return
     const sessionId = workerSessionId(ticket.id)
     const agent = await this.host.sessions.ensure(sessionId, workspace, ticket.title, 'worker')

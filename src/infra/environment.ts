@@ -10,6 +10,7 @@ import type { SubprocessOutputReader, SubprocessRuntime } from '@deepseek-ai/dsh
 import type { Deployment } from '../deployment.ts'
 import { SetupError } from '../setup.ts'
 import { CliError } from './commands.ts'
+import { EGRESS_GUARD, EGRESS_GUARD_SOURCE } from './egress.ts'
 
 const MARKER = '# Written by dsh-superagent on every start; edits are lost.'
 /** Markers of files written under the project's earlier names (`dsh-tag`, `dsh-go`, `dsh-freelancer`), which `dsh-superagent` owns and replaces too. */
@@ -98,7 +99,13 @@ export async function writeEnvironment(deployment: Pick<Deployment, 'stateDir' |
   const run = (program: string): string => `${withoutShims}\nexec ${shellQuote(program)} "$@"`
   const fail = (message: string): string => `echo ${shellQuote(message)} >&2\nexit 1`
   await shim('gh', run(github.cli))
-  await shim('lark-cli', feishu ? run(feishu.cli) : fail('lark-cli is unavailable: this installation has no Feishu bot.'))
+  // The guard decides per call against the Ticket directory's destination policy before the real lark-cli runs.
+  if (feishu) {
+    const guard = join(stateDir, 'egress', EGRESS_GUARD)
+    await mkdir(join(stateDir, 'egress'), { recursive: true })
+    await writeFile(guard, EGRESS_GUARD_SOURCE, { mode: 0o755 })
+    await shim('lark-cli', `${withoutShims}\nexec ${shellQuote(process.execPath)} ${shellQuote(guard)} ${shellQuote(feishu.cli)} "$@"`)
+  } else await shim('lark-cli', fail('lark-cli is unavailable: this installation has no Feishu bot.'))
   for (const name of new Set(blockedCommands.filter(name => !WORKER_COMMANDS.includes(name)))) {
     await shim(name, fail(`${name} is blocked in this installation; use gh, which acts as ${github.login}.`))
   }
