@@ -12,9 +12,9 @@ import { SetupError } from '../setup.ts'
 import { CliError } from './commands.ts'
 import { EGRESS_GUARD, EGRESS_GUARD_SOURCE } from './egress.ts'
 
-const MARKER = '# Written by dsh-superagent on every start; edits are lost.'
-/** Markers of files written under the project's earlier names (`dsh-tag`, `dsh-go`, `dsh-freelancer`), which `dsh-superagent` owns and replaces too. */
-const LEGACY_MARKERS = ['dsh-tag', 'dsh-go', 'dsh-freelancer'].map(name => `# Written by ${name} on every start; edits are lost.`)
+const MARKER = '# Written by dsh-occ-superagent on every start; edits are lost.'
+/** Markers of files written under the project's earlier names (`dsh-tag`, `dsh-go`, `dsh-freelancer`, `dsh-superagent`), which `dsh-occ-superagent` owns and replaces too. */
+const LEGACY_MARKERS = ['dsh-tag', 'dsh-go', 'dsh-freelancer', 'dsh-superagent'].map(name => `# Written by ${name} on every start; edits are lost.`)
 /** Commands workers need, which `blockedCommands` cannot block: the shims and git. */
 export const WORKER_COMMANDS: readonly string[] = ['gh', 'git', 'lark-cli']
 export const workerBin = (stateDir: string): string => join(stateDir, 'worker-bin')
@@ -58,7 +58,7 @@ export function agentVariables(stateDir: string): Record<string, string | undefi
   }
 }
 
-/** True when a regular file starts with the dsh-superagent marker in its first two lines; a symbolic link, directory, or other non-regular file never counts as written by dsh-superagent. */
+/** True when a regular file starts with the dsh-occ-superagent marker in its first two lines; a symbolic link, directory, or other non-regular file never counts as written by dsh-occ-superagent. */
 async function written(file: string): Promise<boolean> {
   if (!(await lstat(file)).isFile()) return false
   const head = (await readFile(file, 'utf8')).split('\n', 2)

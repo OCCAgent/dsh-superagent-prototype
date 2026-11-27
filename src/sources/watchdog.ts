@@ -150,7 +150,7 @@ export const watchdogKind: SourceKind = {
   health: ['watchdog'],
 }
 
-export const name = 'dsh-superagent-watchdog'
+export const name = 'dsh-occ-superagent-watchdog'
 export const inject = ['orchestrator']
 export function apply(ctx: Context): void {
   ctx.effect(() => ctx.orchestrator.sources.register(watchdogKind), 'watchdog: source kind')

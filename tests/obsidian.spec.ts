@@ -189,7 +189,7 @@ describe('threadContext and environment', () => {
     const part = await context.read(h.commands, 'thread', undefined)
     expect(part.messages).toHaveLength(2)
     expect(part.messages[0]).toMatchObject({ id: 'a.md', from: 'Alice' })
-    expect(part.messages[1]).toMatchObject({ id: 'a.reply.md', from: 'dsh-superagent', bot: true })
+    expect(part.messages[1]).toMatchObject({ id: 'a.reply.md', from: 'dsh-occ-superagent', bot: true })
     expect(part.messages[0]!.text).toContain('任务正文')
     h.store.close()
     rmSync(dir, { recursive: true, force: true })

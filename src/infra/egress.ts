@@ -9,7 +9,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ChannelRef } from '../core/index.ts'
 
-export const EGRESS_DIRECTORY = '.dsh-superagent'
+export const EGRESS_DIRECTORY = '.dsh-occ-superagent'
 export const EGRESS_POLICY = 'destinations.json'
 export const EGRESS_LEDGER = 'egress.jsonl'
 export const EGRESS_GUARD = 'lark-egress.mjs'
@@ -59,7 +59,7 @@ export async function writeDestinations(directory: string, policy: DestinationPo
  * message text, and only then execs the real CLI.
  */
 export const EGRESS_GUARD_SOURCE = `#!/usr/bin/env node
-// Written by dsh-superagent on every start; edits are lost.
+// Written by dsh-occ-superagent on every start; edits are lost.
 import { spawn } from 'node:child_process'
 import { appendFileSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'

@@ -382,7 +382,7 @@ export const wecomKind: SourceKind<WecomConfig> = {
   },
 }
 
-export const name = 'dsh-superagent-wecom'
+export const name = 'dsh-occ-superagent-wecom'
 export const inject = ['orchestrator']
 
 export function apply(ctx: Context): void {

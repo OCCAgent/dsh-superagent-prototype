@@ -139,7 +139,7 @@ export const wechatKind: SourceKind<WechatConfig> = {
   },
 }
 
-export const name = 'dsh-superagent-wechat'
+export const name = 'dsh-occ-superagent-wechat'
 export const inject = ['orchestrator']
 
 export function apply(ctx: Context): void {
