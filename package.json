@@ -1,10 +1,9 @@
 {
-  "name": "dsh-superagent",
-  "author": "DeepSeek Harness Team <team@dsh.dev>",
+  "name": "dsh-occ-superagent",
+  "author": "OCClab",
   "license": "MIT",
   "version": "0.1.0",
-  "private": true,
-  "description": "A proactive agent for one GitHub repository, as a DSH (DeepSeek Harness) bundle: it listens to GitHub and optionally Feishu, evaluates requests under a Policy, turns authorized ones into Tickets, and executes each in its own DSH Session.",
+  "description": "A proactive agent bundle for DeepSeek Harness (dsh): GitHub / Feishu / WeChat ClawBot / WeCom / Obsidian inbox Sources turn events into Tickets under a Policy, with a stall watchdog and a per-Ticket egress guard.",
   "type": "module",
   "main": "lib/index.js",
   "types": "lib/index.d.ts",
@@ -28,8 +27,13 @@
     "cordis.patch.yml",
     "locale/*.json",
     "README.md",
+    "README.en.md",
+    "CHANGELOG.md",
+    "CONTRIBUTING.md",
     "prompts",
-    "skills"
+    "skills",
+    "docs",
+    "examples"
   ],
   "dsh": {
     "bundle": {
@@ -54,7 +58,8 @@
     "test": "vitest run",
     "check": "pnpm typecheck && pnpm test && pnpm build",
     "experiment:four-features": "vitest run tests/four-features.spec.ts",
-    "baseline:four-features": "python3 experiments/four-features/live_baseline.py"
+    "baseline:four-features": "python3 experiments/four-features/live_baseline.py",
+    "prepare": "tsdown"
   },
   "engines": {
     "node": "^22.19.0 || >=24.0.0",
@@ -129,5 +134,22 @@
     "tsdown": "0.22.14",
     "typescript": "6.0.3",
     "vitest": "4.1.8"
-  }
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "agents",
+    "obsidian",
+    "wechat",
+    "proactive"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/OCClab/dsh-occ-superagent.git"
+  },
+  "bugs": {
+    "url": "https://github.com/OCClab/dsh-occ-superagent/issues"
+  },
+  "homepage": "https://github.com/OCClab/dsh-occ-superagent#readme"
 }
