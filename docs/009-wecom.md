@@ -1,10 +1,10 @@
 # 009 WeCom intelligent robot
 
-Use this guide to run dsh-superagent as an Enterprise WeChat (WeCom) intelligent robot, and to run it beside a Feishu bot for channel comparison. It builds on [006 Deployment](006-deployment.md).
+Use this guide to run dsh-occ-superagent as an Enterprise WeChat (WeCom) intelligent robot, and to run it beside a Feishu bot for channel comparison. It builds on [006 Deployment](006-deployment.md).
 
 ## Why a long connection
 
-A WeCom intelligent robot (智能机器人) can receive messages in two ways: an HTTPS callback server, or a long connection opened by the robot. The long connection needs no public address, no certificate and no callback URL configuration, so a testing machine behind NAT can host it. dsh-superagent implements the long connection.
+A WeCom intelligent robot (智能机器人) can receive messages in two ways: an HTTPS callback server, or a long connection opened by the robot. The long connection needs no public address, no certificate and no callback URL configuration, so a testing machine behind NAT can host it. dsh-occ-superagent implements the long connection.
 
 The protocol is JSON frames over one WebSocket at `wss://openws.work.weixin.qq.com`, each `{cmd, headers: {req_id}, body}`:
 
@@ -38,7 +38,7 @@ The Source reads `stateDir/wecom/bot.json` by default, and the **Bot credential 
 
 ## Settings
 
-1. **Source.** Enable the `dsh-superagent-wecom` entry in the profile's `cordis.patch.yml`, as the Feishu entry is enabled. Then set **Receive direct messages**, and list group chats whose `@` mentions should arrive. A group message becomes a Trigger only when the bot is mentioned; a direct message always does, and a message without a mention never reaches the Source at all. A group's messages all share one Thread keyed by its chat ID, so a group keeps a single conversation; Feishu, by contrast, gives each topic root its own Thread.
+1. **Source.** Enable the `dsh-occ-superagent-wecom` entry in the profile's `cordis.patch.yml`, as the Feishu entry is enabled. Then set **Receive direct messages**, and list group chats whose `@` mentions should arrive. A group message becomes a Trigger only when the bot is mentioned; a direct message always does, and a message without a mention never reaches the Source at all. A group's messages all share one Thread keyed by its chat ID, so a group keeps a single conversation; Feishu, by contrast, gives each topic root its own Thread.
 2. **Policy.** Add the `userid` of every person who may ask for work. A message from someone not on the list is recorded as dropped with reason `senderNotMember`, and its sender id is visible in the Source's dropped list, which is how an operator finds the id the first time.
 
 Replies reuse the inbound `req_id` while the gateway still accepts it, and fall back to `aibot_send_msg` afterwards, so a long assessment still reaches the chat. Replies are split at 18,000 bytes because the platform rejects a larger body whole.
@@ -50,21 +50,21 @@ To compare WeCom with Feishu without mixing state, run a second profile. It need
 ```yaml
 - id: webserver
   config: { host: 127.0.0.1, port: 3086 }
-- id: dsh-superagent
+- id: dsh-occ-superagent
   config: { stateDir: /Users/me/.dsh/state/superagent-wecom }
-- id: dsh-superagent-feishu
+- id: dsh-occ-superagent-feishu
   disabled: true
-- id: dsh-superagent-wechat
+- id: dsh-occ-superagent-wechat
   disabled: true
-- id: dsh-superagent-wecom
+- id: dsh-occ-superagent-wecom
   disabled: false
 ```
 
 Start and inspect it as any other profile:
 
 ```sh
-scripts/dsh-superagent --profile superagent-wecom --url http://127.0.0.1:3086 start
-scripts/dsh-superagent --profile superagent-wecom --url http://127.0.0.1:3086 status
+scripts/dsh-occ-superagent --profile superagent-wecom --url http://127.0.0.1:3086 start
+scripts/dsh-occ-superagent --profile superagent-wecom --url http://127.0.0.1:3086 status
 ```
 
 Its Tickets live under the test `stateDir`, so the two environments never share Executor directories, policy revisions or Ticket history. The GitHub Source and agent CLI still point at the same repository; keep test Executors to branches they can throw away.

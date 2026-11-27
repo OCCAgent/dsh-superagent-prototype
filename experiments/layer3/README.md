@@ -1,6 +1,6 @@
 # 第三层端到端复合场景测试（Layer 3）
 
-> 日期：2026-11-04 ｜ 部署：本机 dsh-superagent（`deepseek-flash`，`maxWorkers=1`，单飞书群 DYJ + `OCCAgent/dsh-superagent-prototype`）
+> 日期：2026-11-04 ｜ 部署：本机 dsh-occ-superagent（`deepseek-flash`，`maxWorkers=1`，单飞书群 DYJ + `OCCAgent/dsh-occ-superagent-prototype`）
 > 本目录回答两件事：**环境是否满足第三层入口判据**，以及**复合场景的协调路径是否成立**。实时的人机业务剧本是否开跑，由就绪门禁和一次人工决策决定。
 
 ## 结论

@@ -26,9 +26,9 @@
 
 | 项 | 值 |
 | --- | --- |
-| 仓库 / 提交 | `OCCAgent/dsh-superagent-prototype`，基线提交 `0f9be20`（实验分支另开） |
+| 仓库 / 提交 | `OCCAgent/dsh-occ-superagent-prototype`，基线提交 `0f9be20`（实验分支另开） |
 | 运行时 | Node `v22.23.2`，pnpm `11.7.0`，vitest `4.1.8` |
-| 部署 | 本机 dsh-superagent 服务，`maxWorkers=1`，eval/executor 均为 `deepseek-flash` |
+| 部署 | 本机 dsh-occ-superagent 服务，`maxWorkers=1`，eval/executor 均为 `deepseek-flash` |
 | 状态库 | `~/.dsh/state/superagent/orchestrator.sqlite`（实验全程只读） |
 | Session 日志 | `~/.dsh/sessions/**/session.v4.jsonl.zstd`（只取 token 计数，不导出正文） |
 | 观测快照 | 2026-11-03T23:36+08:00（`results/live-baseline.json` 的 `generated_at`） |

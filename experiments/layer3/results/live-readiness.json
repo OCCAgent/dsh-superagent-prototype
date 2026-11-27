@@ -61,21 +61,21 @@
           "outbox_id": "79a069c3f068e1fe706c7fde35ab2beb",
           "kind": "reply",
           "ticket_id": "8f6f1d62f6dce6e742e9d37cf0421ae9",
-          "pr_url": "https://github.com/OCCAgent/dsh-superagent-prototype/pull/8",
+          "pr_url": "https://github.com/OCCAgent/dsh-occ-superagent-prototype/pull/8",
           "at": null
         },
         {
           "outbox_id": "3f477db9574906bc7793d96cda0100b3",
           "kind": "notice",
           "ticket_id": "8f6f1d62f6dce6e742e9d37cf0421ae9",
-          "pr_url": "https://github.com/OCCAgent/dsh-superagent-prototype/pull/8",
+          "pr_url": "https://github.com/OCCAgent/dsh-occ-superagent-prototype/pull/8",
           "at": null
         },
         {
           "outbox_id": "61941c6f41ac09afbca82e6c5e945f6a",
           "kind": "reply",
           "ticket_id": "1f3243b472331f5d393a19506b297116",
-          "pr_url": "https://github.com/OCCAgent/dsh-superagent-prototype/pull/9",
+          "pr_url": "https://github.com/OCCAgent/dsh-occ-superagent-prototype/pull/9",
           "at": null
         }
       ]

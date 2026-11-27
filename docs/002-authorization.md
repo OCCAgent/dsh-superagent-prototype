@@ -122,9 +122,9 @@ Replies wait while their Source is off. They are dropped if the Source no longer
 
 ## Destinations
 
-A Mandate records where its work came from, and that is also where its Executor may write. When a Ticket launches, dsh-superagent writes `.dsh-superagent/destinations.json` into its directory: the Feishu chats and users of the Channels it was accepted from, and the messages it may reply to. A Ticket accepted from another Source lists no Feishu destination, so its worker cannot send to Feishu at all.
+A Mandate records where its work came from, and that is also where its Executor may write. When a Ticket launches, dsh-occ-superagent writes `.dsh-occ-superagent/destinations.json` into its directory: the Feishu chats and users of the Channels it was accepted from, and the messages it may reply to. A Ticket accepted from another Source lists no Feishu destination, so its worker cannot send to Feishu at all.
 
-The `lark-cli` the worker calls is a shim that checks this file before the real CLI on every send, reply and chat creation, and appends a receipt to `.dsh-superagent/egress.jsonl` in the same directory: the Ticket, the action, the target and whether it was allowed. A send to another chat fails with the allow-list named, instead of reaching the platform.
+The `lark-cli` the worker calls is a shim that checks this file before the real CLI on every send, reply and chat creation, and appends a receipt to `.dsh-occ-superagent/egress.jsonl` in the same directory: the Ticket, the action, the target and whether it was allowed. A send to another chat fails with the allow-list named, instead of reaching the platform.
 
 This is a guardrail for the worker environment, not an OS-level boundary: a worker that runs an absolute path to a lark-cli configuration bypasses it. It keeps an ordinary worker from writing to a destination its Mandate never covered, which is the gap a cross-Source hand-off otherwise creates.
 
@@ -158,6 +158,6 @@ The time limit starts when the candidate reaches the main Session. Time spent wa
 
 An expired Eval queues its Triggers for another attempt. After two consecutive retries, the third expiry records `unavailable`. An assessment failure also records `unavailable`; a later Trigger can start a new Eval. A Policy change or a decision made against an outdated Policy records `unavailable` and immediately queues the batch under the current version.
 
-The `evals` health entry reports unresolved unavailable Decisions from the last hour. `scripts/dsh-superagent status` includes that error.
+The `evals` health entry reports unresolved unavailable Decisions from the last hour. `scripts/dsh-occ-superagent status` includes that error.
 
 The panel asks for human attention only when the unavailable Decision is less than 24 hours old, is still the latest Decision on its Thread, has not been dismissed, and the Thread is neither queued nor evaluating. A person can evaluate the Trigger again or dismiss the problem.
