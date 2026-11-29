@@ -5,6 +5,7 @@
 import type { PromptVersion } from './app/prompts.ts'
 import type { SettingsVersion } from './app/store.ts'
 import type { SettingsSave } from './policy.ts'
+import type { Review } from './app/review.ts'
 import type { Retry } from './sources/github.ts'
 
 /** Key of a KV record whose value has type `V`; a plain string represents an untyped key. */
@@ -17,6 +18,9 @@ export const record = <V>(key: string) => key as Key<V>
 export function family<V, A extends unknown[] = [string]>(prefix: string, format = (...name: A) => name.join(':')): Family<V, A> {
   return Object.assign((...name: A) => `${prefix}${format(...name)}` as Key<V>, { prefix })
 }
+
+/** A person's snooze or dismissal of one Today card, keyed by its Ticket and action. */
+export interface TodayState { state: 'snoozed' | 'dismissed'; at: string; until?: string; ticketAt: string }
 
 export const KV = {
   /** Store: current database schema version. */
@@ -55,6 +59,10 @@ export const KV = {
   feishu: { chats: record<Record<string, boolean>>('feishu-chats'), history: family<string, [chat: string]>('feishu-history:'),
     topics: family<Record<string, string>, [chat: string]>('feishu-history-threads:'),
     seen: family<string[], [thread: string]>('thread-seen:'), initialized: family<boolean, [thread: string]>('thread-initialized:') },
+  /** Today: a person's snooze or dismissal of one attention card, keyed `ticket:<id>:<action>`. */
+  today: { state: family<TodayState, [key: string]>('today-state:') },
+  /** Review Gate: the latest soft-gate review for one Ticket. */
+  review: { ticket: family<Review, [ticketId: string]>('review:') },
   /** Obsidian Source: per watched folder the note versions (mtimeMs + size) already taken in. */
   obsidian: { snapshot: family<Record<string, { mtimeMs: number; size: number }>, [folder: string]>('obsidian-snapshot:') },
 }
